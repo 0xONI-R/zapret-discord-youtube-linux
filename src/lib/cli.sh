@@ -78,8 +78,8 @@ cmd_status() {
     echo "== nftables =="
     if nft list table inet zapretdyl >/dev/null 2>&1; then
         echo "интерфейс: $(cat "$RUN_IFACE_FILE" 2>/dev/null || echo '?')"
-        nft list chain inet zapretdyl postnat 2>/dev/null | grep -c 'queue num' | sed 's/^/правил postnat: /'
-        nft list chain inet zapretdyl pre 2>/dev/null | grep -c 'queue num' | sed 's/^/правил pre: /'
+        nft list chain inet zapretdyl postnat 2>/dev/null | grep -c 'queue' | sed 's/^/правил postnat: /'
+        nft list chain inet zapretdyl pre 2>/dev/null | grep -c 'queue' | sed 's/^/правил pre: /'
     else
         echo "таблица inet zapretdyl отсутствует"
     fi

@@ -70,6 +70,7 @@ youtube_ws_values() {
     if [ -f "$f" ]; then
         mode="$(grep -i -E '^mode=[a-z0-9-]+$' "$f" | tail -1 | cut -d= -f2)"
     else
+        mode="ws-disorder"
         mkdir -p "$UTILS_DIR"
         echo "mode=$mode" >"$f"
     fi
