@@ -5,7 +5,12 @@ MENU_VERSION="2.0.0"
 
 _menu_have_tty() { [ -t 0 ] && [ -t 1 ]; }
 
-_menu_clear() { if _menu_have_tty; then clear; fi; }
+_menu_clear() {
+    if _menu_have_tty; then
+        # очищает и экран, и scrollback (CSI 2J + CSI 3J), не зависит от terminfo
+        printf '\033[H\033[2J\033[3J'
+    fi
+}
 
 _menu_svc_installed() { [ -f "$UNIT_FILE" ]; }
 
@@ -265,6 +270,11 @@ menu_loop() {
 
         c=""
         IFS= read -r -p "   Выберите пункт (0-11): " c || { echo; break; }
+
+        # перед выводом результата действия стираем меню, чтобы не копилась «простыня»
+        if [ "$c" != "0" ]; then
+            _menu_clear
+        fi
 
         case "$c" in
             1) cmd_install ;;
