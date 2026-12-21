@@ -1,0 +1,13 @@
+#!/bin/bash
+# NetworkManager dispatcher: автоперезапуск zapret-discord-youtube-linux
+# при смене интерфейса по умолчанию (если interface=auto в conf.env)
+IFACE="$1"
+ACTION="$2"
+[ "$ACTION" = "up" ] || exit 0
+sleep 3
+ROOT="@ROOT@"
+[ -x "$ROOT/service.sh" ] || exit 0
+grep -q '^interface=auto' "$ROOT/conf.env" 2>/dev/null || exit 0
+systemctl is-active --quiet zapret-discord-youtube-linux || exit 0
+"$ROOT/service.sh" iface-check >>/var/log/zapret-discord-youtube-linux.log 2>&1 || true
+exit 0
