@@ -205,11 +205,11 @@ cmd_menu_entry() {
     if _menu_have_tty; then
         if [ "$(id -u)" -ne 0 ]; then
             if have sudo; then
-                exec sudo -- "$ROOT_DIR/service.sh" __menu
+                exec sudo -- bash "$ROOT_DIR/service.sh" __menu
             elif have pkexec; then
-                exec pkexec -- "$ROOT_DIR/service.sh" __menu
+                exec pkexec -- bash "$ROOT_DIR/service.sh" __menu
             fi
-            warn "нужен root: sudo $ROOT_DIR/service.sh"
+            warn "нужен root: sudo bash $ROOT_DIR/service.sh"
             return 0
         fi
         menu_loop

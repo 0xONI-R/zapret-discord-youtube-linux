@@ -33,7 +33,7 @@ Linux-порт стратегий **[Flowseal/zapret-discord-youtube](https://gi
 1. Скачайте `zapret-discord-youtube-linux.zip` со страницы [Releases](https://github.com/0xONI-R/zapret-discord-youtube-linux/releases) и распакуйте в любую папку.
 2. Двойной клик по `zapret-service.desktop` — откроется терминал с интерактивным меню
    (в KDE первый раз может спросить разрешение запуска; то же самое можно запустить вручную:
-   `./service.sh`).
+   `./service.sh`, а если файл после распаковки потерял права на запуск — `bash service.sh`).
 3. В меню выберите `1. Установить сервис` (попросит пароль sudo) и, при необходимости,
    `4. Стратегия` → нужный `general (*).bat`.
 
