@@ -13,7 +13,8 @@ Linux-порт стратегий **[Flowseal/zapret-discord-youtube](https://gi
 | `lists/` | хостлисты и ipset-ы (в т.ч. пользовательские `*-user.txt`) |
 | `bin/*.bin` | блобы фейков (fake QUIC/TLS/STUN и т.д.) |
 | `bin/linux-*/nfqws2` | движок zapret2 для x86_64 / arm64 / arm / x86 |
-| `service.sh` + `src/lib/` | лаунчер и CLI |
+| `service.sh` + `src/lib/` | лаунчер, CLI и интерактивное меню |
+| `zapret-service.desktop` | ярлык для запуска меню двойным кликом |
 | `packaging/` | unit systemd и хук NetworkManager |
 
 Версии в этом репозитории: стратегии Flowseal `2.0.0` (commit `25e5ea9`), `nfqws2` из zapret2 `v1.0.9`.
@@ -27,6 +28,17 @@ Linux-порт стратегий **[Flowseal/zapret-discord-youtube](https://gi
 
 ## Установка
 
+### Вариант 1. Из архива (как в оригинальном Flowseal, без git)
+
+1. Скачайте `zapret-discord-youtube-linux.zip` со страницы [Releases](https://github.com/0xONI-R/zapret-discord-youtube-linux/releases) и распакуйте в любую папку.
+2. Двойной клик по `zapret-service.desktop` — откроется терминал с интерактивным меню
+   (в KDE первый раз может спросить разрешение запуска; то же самое можно запустить вручную:
+   `./service.sh`).
+3. В меню выберите `1. Установить сервис` (попросит пароль sudo) и, при необходимости,
+   `4. Стратегия` → нужный `general (*).bat`.
+
+### Вариант 2. Через git
+
 ```bash
 sudo git clone https://github.com/0xONI-R/zapret-discord-youtube-linux.git /opt/zapret-discord-youtube-linux
 cd /opt/zapret-discord-youtube-linux
@@ -35,6 +47,20 @@ sudo ./service.sh install
 
 `install` создаёт `/etc/systemd/system/zapret-discord-youtube-linux.service`, хук
 `/etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface`, включает сервис и запускает его.
+
+## Интерактивное меню
+
+`./service.sh` без аргументов (или двойной клик по `zapret-service.desktop`) открывает меню
+в стиле `service.bat` из Flowseal: сверху текущая стратегия и статусы, ниже пункты:
+
+```
+  :: СЕРВИС   1. Установить/Переустановить сервис   2. Удалить сервис   3. Проверить статус
+  :: НАСТРОЙКИ  4. Стратегия   5. Game Filter   6. YouTube WS   7. Интерфейс
+  :: ОБСЛУЖИВАНИЕ  8. Обновить (git pull)   9. Автоподбор (tune)   10. Журнал   11. Диагностика
+  0. Выход
+```
+
+Если меню запущено не от root — оно само перезапустится через `sudo` (или `pkexec`).
 
 ## Команды
 
@@ -92,7 +118,8 @@ max_pkt_in=12                  # сколько первых ответных п
 
 - `winws2.exe` + WinDivert заменены на `nfqws2` + nftables;
 - `service.bat` (меню, установка службы, диагностика, обновление hosts/ipset) заменён на
-  `service.sh` (см. команды выше);
+  `service.sh` + `src/lib/menu.sh` (меню и команды выше); обновление hosts/ipset из апстрима
+  не автоматизировано (см. раздел про обновление стратегий);
 - `--wf-tcp-empty`, `--wf-raw-part` и прочие фильтры WinDivert не переносятся: в Linux
   перехват идёт по портам через nftables, а `--wf-tcp-out/--wf-udp-out` используются
   для построения правил;

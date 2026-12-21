@@ -10,7 +10,7 @@ set -o pipefail
 
 _LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/src/lib"
 # shellcheck source=/dev/null
-for _f in common.sh config.sh strategy.sh firewall.sh cli.sh tune.sh; do
+for _f in common.sh config.sh strategy.sh firewall.sh cli.sh tune.sh menu.sh; do
     # shellcheck disable=SC1090
     source "$_LIB_DIR/$_f"
 done
@@ -43,6 +43,9 @@ zapret-discord-youtube-linux — запуск стратегий Flowseal/zapret
   run                             Внутренняя команда для systemd (запуск nfqws2)
   firewall-down                   Внутренняя: удалить таблицу nftables
   iface-check                     Внутренняя: перезапуск при смене интерфейса
+
+Без аргументов (двойной клик по zapret-service.desktop или ./service.sh в терминале)
+открывается интерактивное меню в стиле service.bat из Flowseal.
 EOF
 }
 
@@ -68,7 +71,9 @@ main() {
         run)           cmd_run ;;
         firewall-down) nft_down ;;
         iface-check)   cmd_iface_check ;;
-        -h|--help|help|"") usage ;;
+        __menu)        menu_loop ;;
+        -h|--help|help) usage ;;
+        "")            cmd_menu_entry ;;
         *) die "Неизвестная команда: $cmd (см. service.sh --help)" ;;
     esac
 }

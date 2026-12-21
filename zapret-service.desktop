@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Zapret Service Manager
+Name[ru]=Менеджер Zapret (Flowseal)
+Comment=Интерактивное меню zapret-discord-youtube-linux
+Exec=sh -c 'cd "$(dirname "$1")" && exec ./service.sh' sh %k
+Terminal=true
+Icon=network-wired
+Categories=Network;System;
+StartupNotify=false
