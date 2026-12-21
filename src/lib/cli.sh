@@ -233,7 +233,9 @@ cmd_run() {
     local bin; bin="$(nfqws2_bin)"
     log "Запуск nfqws2 (${bat##*/})"
     cd "$ROOT_DIR" || die "cd $ROOT_DIR"
-    exec "$bin" --qnum="$CFG_QNUM" --fwmark="$CFG_FWMARK" "${NFQWS_ARGS[@]}"
+    local -a extra=()
+    [ "${ZAPRET_DEBUG:-0}" = "1" ] && extra+=(--debug=1)
+    exec "$bin" --qnum="$CFG_QNUM" --fwmark="$CFG_FWMARK" "${extra[@]}" "${NFQWS_ARGS[@]}"
 }
 
 cmd_iface_check() {
