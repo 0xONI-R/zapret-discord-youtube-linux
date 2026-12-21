@@ -3,7 +3,11 @@
 
 resolve_iface() {
     if [ -z "$CFG_INTERFACE" ] || [ "$CFG_INTERFACE" = "auto" ]; then
-        ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}'
+        # без раннего exit: при set -o pipefail awk не должен рвать pipe (SIGPIPE)
+        ip route show default 2>/dev/null | awk '
+            { for (i = 1; i <= NF; i++) if ($i == "dev" && out == "") out = $(i + 1) }
+            END { if (out != "") print out }
+        '
     else
         echo "$CFG_INTERFACE"
     fi
