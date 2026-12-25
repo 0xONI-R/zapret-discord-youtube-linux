@@ -48,9 +48,24 @@ sudo ./service.sh install
 `install` создаёт `/etc/systemd/system/zapret-discord-youtube-linux.service`, хук
 `/etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface`, включает сервис и запускает его.
 Перед созданием unit выполняется `nfqws2 --dry-run` с текущей стратегией: если `nfqws2` не может
-прочитать списки (он сбрасывает привилегии, поэтому каталог установки и все родительские каталоги
-должны быть доступны всем — например, `/opt/zapret-discord-youtube-linux`, а не `/root/...`),
-установка отменяется с диагностикой.
+прочитать списки, установка отменяется с диагностикой, в которой указан конкретный блокирующий
+каталог. `install` сам выставляет права внутри каталога установки (`a+rx` на каталог,
+`chmod -R a+rX` на `lists/`, `lua/`, `bin/` и `a+rx` на `nfqws2`), но родительские каталоги
+не трогает.
+
+### Права на каталог установки (важно)
+
+`nfqws2` после старта сбрасывает привилегии (UID 2147483647), поэтому каталог установки,
+подкаталоги `lua/`, `lists/`, `bin/` и **все родительские каталоги** должны быть доступны
+на чтение/вход всем пользователям. Если репозиторий лежит в `/root/...` (обычно `/root` имеет
+права `700`), `nfqws2` не сможет открыть `lists/list-google.txt` и другие списки, даже если
+сервис запущен от root. Используйте `/opt/zapret-discord-youtube-linux` (родитель `/opt` — `755`).
+
+Если блокирует `/root` — не открывайте его (`chmod o+x /root` создаёт риск для всей системы),
+а перенесите каталог в `/opt`. Если блокирует другой родительский каталог, например
+`/home/<user>` с правами `700`, можно выполнить `chmod o+x /home/<user>` (или также перенести
+в `/opt`). Проверить доступность пути можно пунктом меню `12. Диагностика` (строка
+«доступ к каталогу») либо `namei -l /opt/zapret-discord-youtube-linux/lists/list-google.txt`.
 
 ## Интерактивное меню
 
@@ -84,7 +99,8 @@ sudo ./service.sh install
 ./service.sh ipset update                 # скачать свежий ipset из Flowseal (бэкап текущего)
 ./service.sh hosts update                 # скачать hosts-список Flowseal в lists/hosts-flowseal.txt
 ./service.sh tune                         # автоподбор стратегии
-./service.sh update                       # git pull + перезапуск
+./service.sh tune --strategies "general (FAKE TLS AUTO)" "general (ALT)"   # только указанные
+./service.sh update                       # git pull + перезапуск (сброс upstream-путей)
 ./service.sh logs [-f]
 sudo ./service.sh uninstall
 ```
@@ -129,6 +145,18 @@ ipset_mode=loaded              # loaded | none | any (сохраняется к�
 выдачу видеопотока (`Range: 0-200000`). Лучшая по баллам стратегия применяется.
 Прогресс выводится построчно; полный проход по 24 стратегиям занимает несколько минут.
 
+Чтобы проверить только выбранные стратегии, передайте их имена (в кавычках — в именах есть
+пробелы) одним или несколькими аргументами, либо через запятую:
+
+```bash
+sudo ./service.sh tune --strategies "general (FAKE TLS AUTO)" "general (ALT)"
+sudo ./service.sh tune --strategies "general (FAKE TLS AUTO),general (ALT2)"
+```
+
+Имена ищутся как в `strategy set` (точное/без учёта регистра/по вхождению). Если прервать
+`tune` по Ctrl-C (или SIGTERM), прежняя стратегия из `conf.env` восстанавливается и сервис
+перезапускается — случайная промежуточная стратегия не останется.
+
 ## Как это устроено
 
 1. `service.sh run` (вызывается из systemd): читает `conf.env`, разбирает выбранный `.bat`,
@@ -159,16 +187,37 @@ ipset_mode=loaded              # loaded | none | any (сохраняется к�
 
 ## Обновление стратегий из апстрима
 
+Стратегии, `lua/`, `lists/` и блобы `bin/*.bin` — файлы, которыми управляет апстрим Flowseal.
+Скопируйте их из свежего клона Flowseal (включая `bin/*.bin` — без них новые `.bat` могут
+ссылаться на отсутствующие блобы):
+
 ```bash
 git clone --depth 1 https://github.com/Flowseal/zapret-discord-youtube.git /tmp/flowseal
 cp /tmp/flowseal/*.bat .
 cp /tmp/flowseal/lua/*.lua lua/
-cp /tmp/flowseal/lists/*.txt lists/      # не перезаписывая *-user.txt
+cp /tmp/flowseal/lists/*.txt lists/      # не перезаписывает *-user.txt (они не отслеживаются git)
+cp /tmp/flowseal/bin/*.bin bin/
 sudo ./service.sh restart
 ```
 
+После такого копирования дерево репозитория грязное (отслеживаемые `.bat`, `lua/`, `lists/`,
+`bin/*.bin` отличаются от HEAD), и `git pull --ff-only` может упасть. Перед pull нужно сбросить
+эти пути к HEAD:
+
+```bash
+git checkout HEAD -- '*.bat' lua lists 'bin/*.bin'
+```
+
+`./service.sh update` делает это автоматически: перед `git pull --ff-only` он сбрасывает
+локальные изменения именно в `*.bat`, `lua/`, `lists/` и `bin/*.bin` и печатает список
+сброшенных файлов (локальные `*-user.txt`, `conf.env`, `utils/` не затрагиваются). Если pull
+всё же не удался, проверьте `git status` — возможны локальные коммиты или правки в прочих файлах.
+Пользовательский `ipset`/`hosts` лучше обновлять командами `service.sh ipset update` /
+`hosts update`, а не копированием поверх `lists/`.
+
 Новый `nfqws2` берётся из релиза [bol-van/zapret2](https://github.com/bol-van/zapret2/releases)
-(`binaries/linux-<arch>/nfqws2`). Если в новых `.bat` появятся новые переменные/опции
+(`binaries/linux-<arch>/nfqws2`) и кладётся в `bin/linux-<arch>/nfqws2` (эти бинарники
+`service.sh update` не сбрасывает). Если в новых `.bat` появятся новые переменные/опции
 WinDivert — их нужно добавить в `strategy_parse` (`src/lib/strategy.sh`).
 
 ## Благодарности и лицензия

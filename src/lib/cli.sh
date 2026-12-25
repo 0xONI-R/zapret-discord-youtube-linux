@@ -7,6 +7,64 @@ systemd_available() { have systemctl && [ -d /run/systemd/system ]; }
 # Проверяет, что nfqws2 с текущей стратегией принимает параметры (--dry-run)
 # и может прочитать списки. nfqws2 сбрасывает привилегии (UID 2147483647),
 # поэтому каталог установки и родительские каталоги должны быть доступны всем.
+
+# Возвращает самый верхний каталог в пути (начиная с ROOT_DIR и выше),
+# закрытый для «других» (нет o+x). Пусто — все каталоги проходимы.
+ancestor_other_traverse_blocker() {
+    local dir="$1" blocker=""
+    while :; do
+        if [ -d "$dir" ]; then
+            local mode other
+            mode="$(stat -c '%a' "$dir" 2>/dev/null || true)"
+            if [ -n "$mode" ]; then
+                other=$(( 10#$mode % 10 ))
+                if [ $(( other & 1 )) -eq 0 ]; then
+                    blocker="$dir"
+                fi
+            fi
+        fi
+        [ "$dir" = "/" ] && break
+        dir="$(dirname "$dir")"
+    done
+    [ -n "$blocker" ] && echo "$blocker"
+    return 0
+}
+
+# nfqws2 читает lists/lua/bin уже после сброса привилегий: делаем каталог
+# установки проходимым, а подкаталоги — читаемыми. Родительские каталоги
+# (например /root) не трогаем — о них сообщает permissions_issue_report.
+ensure_install_permissions() {
+    chmod a+rx "$ROOT_DIR" 2>/dev/null || warn "не удалось выставить o+rx на $ROOT_DIR"
+    local d
+    for d in "$LISTS_DIR" "$LUA_DIR" "$BIN_DIR"; do
+        [ -d "$d" ] || continue
+        chmod -R a+rX "$d" 2>/dev/null || warn "не удалось выставить a+rX на $d"
+    done
+    chmod a+r "$ROOT_DIR"/*.bat 2>/dev/null || true
+    chmod a+rx "$ROOT_DIR/service.sh" 2>/dev/null || true
+    local f
+    for f in "$BIN_DIR"/linux-*/nfqws2; do
+        [ -f "$f" ] || continue
+        chmod a+rx "$f" 2>/dev/null || warn "не удалось сделать исполняемым $f"
+    done
+    return 0
+}
+
+# Диагностика: какой каталог мешает nfqws2 прочитать списки. 1 — найден блокер.
+permissions_issue_report() {
+    local blocker
+    blocker="$(ancestor_other_traverse_blocker "$ROOT_DIR")"
+    [ -n "$blocker" ] || return 0
+    warn "каталог $blocker недоступен для входа другим пользователям (нет o+x)."
+    warn "nfqws2 сбрасывает привилегии (UID 2147483647) и не сможет читать $ROOT_DIR/{lists,lua,bin}."
+    if [ "$blocker" = "/root" ]; then
+        warn "Каталог /root открывать не рекомендуется: перенесите zapret в /opt (например /opt/zapret-discord-youtube-linux)."
+    else
+        warn "Перенесите zapret в /opt (например /opt/zapret-discord-youtube-linux) или выполните: chmod o+x '$blocker'"
+    fi
+    return 1
+}
+
 nfqws2_dry_run_check() {
     local bin bat out rc=0
     bin="$(nfqws2_bin)"
@@ -26,8 +84,7 @@ nfqws2_dry_run_check() {
         printf '%s\n' "$brief" | sed 's/^/  nfqws2: /' >&2
         if printf '%s\n' "$out" | grep -qi 'Permission denied'; then
             warn "nfqws2 сбрасывает привилегии (UID 2147483647) и не может читать файлы списков/стратегий."
-            warn "Каталог $ROOT_DIR и все родительские каталоги должны быть доступны на чтение/вход всем:"
-            warn "  chmod o+rx на путь к каталогу, либо разместите zapret вне /root (например /opt/zapret-discord-youtube-linux)."
+            permissions_issue_report || true
         fi
         return 1
     fi
@@ -49,7 +106,8 @@ cmd_install() {
 
     local bin; bin="$(nfqws2_bin)"
     [ -x "$bin" ] || die "нет бинарника nfqws2: $bin"
-    [ -x "$ROOT_DIR/service.sh" ] || chmod +x "$ROOT_DIR/service.sh"
+    [ -x "$ROOT_DIR/service.sh" ] || chmod a+rx "$ROOT_DIR/service.sh"
+    ensure_install_permissions
 
     # не ставим сервис в каталог, из которого nfqws2 не сможет читать списки
     nfqws2_dry_run_check || die "проверка nfqws2 --dry-run не пройдена — установка отменена, сервис не создан"
@@ -369,11 +427,38 @@ cmd_iface_check() {
     fi
 }
 
+# Пути, которыми управляет апстрим Flowseal/zapret2. Перед git pull локальные
+# изменения в них сбрасываются: иначе изменённые .bat/lua/lists/bin-блобы
+# делают дерево грязным и fast-forward (git pull --ff-only) падает.
+UPDATE_MANAGED_PATHS=( '*.bat' 'lua' 'lists' 'bin/*.bin' )
+
+git_reset_upstream_managed() {
+    local -a dirty=()
+    local line
+    while IFS= read -r line; do
+        [ -n "$line" ] && dirty+=("$line")
+    done < <(git -C "$ROOT_DIR" status --porcelain --untracked-files=no -- "${UPDATE_MANAGED_PATHS[@]}" 2>/dev/null)
+    [ "${#dirty[@]}" -gt 0 ] || return 0
+    warn "локальные изменения в управляемых апстримом файлах будут сброшены перед git pull:"
+    printf '  %s\n' "${dirty[@]}" >&2
+    if ! git -C "$ROOT_DIR" checkout HEAD -- "${UPDATE_MANAGED_PATHS[@]}"; then
+        warn "не удалось сбросить локальные изменения (git checkout HEAD -- *.bat lua lists bin/*.bin)"
+        return 1
+    fi
+    log "управляемые апстримом файлы (*.bat, lua/, lists/, bin/*.bin) сброшены к HEAD"
+    return 0
+}
+
 cmd_update() {
     if [ -d "$ROOT_DIR/.git" ]; then
-        git -C "$ROOT_DIR" pull --ff-only || die "git pull не удался"
+        have git || die "не установлен git — обновление невозможно"
+        git_reset_upstream_managed || die "не удалось подготовить дерево к обновлению (см. git status в $ROOT_DIR)"
+        if ! git -C "$ROOT_DIR" pull --ff-only; then
+            die "git pull --ff-only не удался: проверьте git status в $ROOT_DIR (локальные коммиты или изменения в прочих файлах)"
+        fi
+        log "репозиторий обновлён (git pull --ff-only)"
     else
-        warn "это не git-репозиторий — обновление только вручную"
+        warn "это не git-репозиторий — обновление только вручную (свежий архив/файлы)"
     fi
     if systemd_available && systemctl is-active --quiet "$UNIT_NAME" 2>/dev/null; then
         need_root "update"

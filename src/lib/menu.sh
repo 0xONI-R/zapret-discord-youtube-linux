@@ -186,9 +186,16 @@ _menu_interface() {
 }
 
 _menu_diagnostics() {
+    local blocker
     echo
     echo "  == Система =="
     echo "   хост: $(hostname)   ядро: $(uname -r)   арх: $(uname -m)"
+    blocker="$(ancestor_other_traverse_blocker "$ROOT_DIR")"
+    if [ -n "$blocker" ]; then
+        echo "   доступ к каталогу: БЛОКЕР $blocker (нет o+x — nfqws2 не прочитает lists/lua/bin)"
+    else
+        echo "   доступ к каталогу: OK (путь $ROOT_DIR проходим для всех)"
+    fi
     if have nft; then
         echo "   nftables: $(nft --version 2>/dev/null | head -1)"
     else
