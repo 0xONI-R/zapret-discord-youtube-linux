@@ -226,4 +226,5 @@ WinDivert — их нужно добавить в `strategy_parse` (`src/lib/str
 - [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) — стратегии, списки, `wssize-retry.lua` (MIT);
 - [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux) — идея и опыт Linux-обвязки для zapret1.
 
-Лицензия — MIT (см. `LICENSE.txt`). Проект не связан с Flowseal и bol-van; используйте на свой страх и риск и с соблюдением местных законов.
+Лицензия — MIT (см. `LICENSE`). Лицензии сторонних компонентов (nfqws2, lua-библиотеки,
+стратегии, списки) — в `THIRD_PARTY.md`. Проект не связан с Flowseal и bol-van; используйте на свой страх и риск и с соблюдением местных законов.

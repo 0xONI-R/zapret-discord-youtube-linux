@@ -3,7 +3,7 @@
 # zapret-discord-youtube-linux — Linux launcher for Flowseal strategies
 # (nfqws2 из zapret2 + nftables + systemd)
 # =============================================================================
-# Лицензия: MIT. См. README.md и LICENSE.txt.
+# Лицензия: MIT. См. LICENSE и THIRD_PARTY.md.
 # =============================================================================
 
 set -o pipefail
