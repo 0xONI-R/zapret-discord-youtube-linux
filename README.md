@@ -22,7 +22,7 @@ Linux-порт стратегий **[Flowseal/zapret-discord-youtube](https://gi
 ## Требования
 
 - Linux с systemd, root-права;
-- `nft` (nftables) ≥ 1.0.1, `ip` (iproute2), `curl` (для `tune`);
+- `nft` (nftables) ≥ 1.0.1, `ip` (iproute2), `curl` (для `tune` и обновления ipset/hosts);
 - ядро с NFQUEUE/conntrack (обычное десктопное ядро ≥ 5.15 подходит);
 - опционально `yt-dlp` — для `service.sh tune` (проверка реального видеопотока).
 
@@ -47,6 +47,10 @@ sudo ./service.sh install
 
 `install` создаёт `/etc/systemd/system/zapret-discord-youtube-linux.service`, хук
 `/etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface`, включает сервис и запускает его.
+Перед созданием unit выполняется `nfqws2 --dry-run` с текущей стратегией: если `nfqws2` не может
+прочитать списки (он сбрасывает привилегии, поэтому каталог установки и все родительские каталоги
+должны быть доступны всем — например, `/opt/zapret-discord-youtube-linux`, а не `/root/...`),
+установка отменяется с диагностикой.
 
 ## Интерактивное меню
 
@@ -55,8 +59,9 @@ sudo ./service.sh install
 
 ```
   :: СЕРВИС   1. Установить/Переустановить сервис   2. Удалить сервис   3. Проверить статус
-  :: НАСТРОЙКИ  4. Стратегия   5. Game Filter   6. YouTube WS   7. Интерфейс
-  :: ОБСЛУЖИВАНИЕ  8. Обновить (git pull)   9. Автоподбор (tune)   10. Журнал   11. Диагностика
+  :: НАСТРОЙКИ  4. Стратегия   5. Game Filter   6. YouTube WS   7. Интерфейс   8. IPSet Filter
+  :: ОБСЛУЖИВАНИЕ  9. Обновить (git pull)   10. Автоподбор (tune)   11. Журнал   12. Диагностика
+                  13. Обновить IPSet (Flowseal)   14. Обновить Hosts (Flowseal)
   0. Выход
 ```
 
@@ -74,6 +79,10 @@ sudo ./service.sh install
 ./service.sh gamefilter disable
 ./service.sh youtube-ws status
 ./service.sh youtube-ws set ws-disorder   # disabled | ws-fake | ws-disorder | ws-disorder2
+./service.sh ipset status                 # режим IPSet-фильтра и число строк
+./service.sh ipset set loaded             # loaded | none | any
+./service.sh ipset update                 # скачать свежий ipset из Flowseal (бэкап текущего)
+./service.sh hosts update                 # скачать hosts-список Flowseal в lists/hosts-flowseal.txt
 ./service.sh tune                         # автоподбор стратегии
 ./service.sh update                       # git pull + перезапуск
 ./service.sh logs [-f]
@@ -89,7 +98,29 @@ qnum=200                       # номер очереди NFQUEUE
 fwmark=0x40000000              # метка своих пакетов (защита от зацикливания)
 max_pkt_out=12                 # сколько первых пакетов соединения отдавать в nfqws2
 max_pkt_in=12                  # сколько первых ответных пакетов
+ipset_mode=loaded              # loaded | none | any (сохраняется командами ipset; режим также определяется по содержимому ipset-all.txt)
 ```
+
+### IPSet-фильтр и hosts
+
+`lists/ipset-all.txt` — список IP/CIDR для `--ipset=` (используется профилями IP QUIC, IP TLS, GameFilter TCP/UDP).
+Режим определяется по содержимому файла, как в `service.bat` Flowseal:
+
+- `loaded` — реальный список (33 тыс. подсетей из Flowseal), фильтр работает по нему;
+- `none` — заглушка `203.0.113.113/32`;
+- `any` — пустой файл.
+
+`./service.sh ipset set <режим>` (пункт меню `8. IPSet Filter`) переключает режим: перед переходом
+`loaded → none` список сохраняется в `lists/ipset-all.txt.backup`, обратный переход восстанавливает его из бэкапа.
+Выбор дублируется в `conf.env` (`ipset_mode`).
+
+`./service.sh ipset update` (пункт меню `13`) скачивает свежий
+`.service/ipset-service.txt` из Flowseal, проверяет, что это действительно список CIDR, делает бэкап
+текущего списка и заменяет `lists/ipset-all.txt`; при сетевой/HTTP-ошибке текущий файл не меняется.
+`./service.sh hosts update` (пункт меню `14`) скачивает `.service/hosts` Flowseal в
+`lists/hosts-flowseal.txt` (с бэкапом предыдущего файла) и проверяет, совпадают ли первая/последняя
+записи с `/etc/hosts`; сам `/etc/hosts` не изменяется — при необходимости допишите записи вручную.
+После `ipset set`/`ipset update` активный сервис перезапускается автоматически.
 
 ### Автоподбор (`tune`)
 
@@ -117,9 +148,10 @@ max_pkt_in=12                  # сколько первых ответных п
 ## Отличия от Windows-версии Flowseal
 
 - `winws2.exe` + WinDivert заменены на `nfqws2` + nftables;
-- `service.bat` (меню, установка службы, диагностика, обновление hosts/ipset) заменён на
-  `service.sh` + `src/lib/menu.sh` (меню и команды выше); обновление hosts/ipset из апстрима
-  не автоматизировано (см. раздел про обновление стратегий);
+- `service.bat` (меню, установка службы, диагностика, `ipset_switch`, обновление hosts/ipset) заменён на
+  `service.sh` + `src/lib/menu.sh` + `src/lib/ipset.sh` (команды `ipset status|set|update`, `hosts update`
+  и пункты меню `8`, `13`, `14`); hosts-список скачивается в `lists/hosts-flowseal.txt`, `/etc/hosts`
+  не изменяется;
 - `--wf-tcp-empty`, `--wf-raw-part` и прочие фильтры WinDivert не переносятся: в Linux
   перехват идёт по портам через nftables, а `--wf-tcp-out/--wf-udp-out` используются
   для построения правил;

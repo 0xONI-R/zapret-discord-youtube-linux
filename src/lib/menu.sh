@@ -71,7 +71,10 @@ _menu_choose_strategy() {
         return 0
     fi
     local bat="${list[$idx]}"
-    cfg_set strategy "$bat"
+    if ! cfg_set strategy "$bat"; then
+        echo "   Ошибка: не удалось сохранить стратегию в $CONF_FILE"
+        return 1
+    fi
     log "Стратегия: $bat"
     if _menu_svc_active; then
         systemctl restart "$UNIT_NAME"
@@ -127,6 +130,28 @@ _menu_youtube_ws() {
         2) cmd_youtube_ws set ws-fake ;;
         3) cmd_youtube_ws set ws-disorder ;;
         4) cmd_youtube_ws set ws-disorder2 ;;
+        *) return 0 ;;
+    esac
+}
+
+_menu_ipset() {
+    local cur
+    cur="$(ipset_detect_mode)"
+    echo
+    echo "   Текущий режим IPSet: $cur (строк: $(ipset_line_count))"
+    echo
+    echo "     1. loaded — реальный список (lists/ipset-all.txt)"
+    echo "     2. none   — заглушка 203.0.113.113/32"
+    echo "     3. any    — пустой файл (IPSet-фильтр не используется)"
+    echo "     4. Обновить список из Flowseal"
+    echo "     0. Назад"
+    local m
+    IFS= read -r -p "   Выберите: " m || return 0
+    case "$m" in
+        1) cmd_ipset set loaded ;;
+        2) cmd_ipset set none ;;
+        3) cmd_ipset set any ;;
+        4) cmd_ipset update ;;
         *) return 0 ;;
     esac
 }
@@ -199,6 +224,14 @@ _menu_diagnostics() {
         echo "   таблица inet zapretdyl отсутствует"
     fi
     echo
+    echo "  == IPSet =="
+    echo "   режим: $(ipset_detect_mode)   строк: $(ipset_line_count)"
+    if [ -f "${IPSET_FILE}.backup" ]; then
+        echo "   бэкап: ${IPSET_FILE}.backup (строк: $(grep -c '[^[:space:]]' "${IPSET_FILE}.backup" 2>/dev/null || true))"
+    else
+        echo "   бэкап: ${IPSET_FILE}.backup отсутствует"
+    fi
+    echo
     echo "  == yt-dlp (нужен только для tune) =="
     if have yt-dlp; then yt-dlp --version; else echo "   yt-dlp не установлен"; fi
 }
@@ -257,19 +290,22 @@ menu_loop() {
         printf '     5. Game Filter          [%s]\n' "$(_menu_gf_text)"
         printf '     6. YouTube WS           [%s]\n' "$(_menu_ytws_mode)"
         printf '     7. Интерфейс            [%s]\n' "$iface_txt"
+        printf '     8. IPSet Filter         [%s]\n' "$(ipset_detect_mode)"
         echo
         echo "  :: ОБСЛУЖИВАНИЕ"
-        echo "     8. Обновить (git pull)"
-        echo "     9. Автоподбор стратегии (tune)"
-        echo "    10. Журнал сервиса"
-        echo "    11. Диагностика"
+        echo "     9. Обновить (git pull)"
+        echo "    10. Автоподбор стратегии (tune)"
+        echo "    11. Журнал сервиса"
+        echo "    12. Диагностика"
+        echo "    13. Обновить IPSet (Flowseal)"
+        echo "    14. Обновить Hosts (Flowseal)"
         echo
         echo "  ----------------------------------------"
         echo "     0. Выход"
         echo
 
         c=""
-        IFS= read -r -p "   Выберите пункт (0-11): " c || { echo; break; }
+        IFS= read -r -p "   Выберите пункт (0-14): " c || { echo; break; }
 
         # перед выводом результата действия стираем меню, чтобы не копилась «простыня»
         if [ "$c" != "0" ]; then
@@ -288,14 +324,17 @@ menu_loop() {
             5) _menu_gamefilter ;;
             6) _menu_youtube_ws ;;
             7) _menu_interface ;;
-            8) cmd_update ;;
-            9)
+            8) _menu_ipset ;;
+            9) cmd_update ;;
+            10)
                 local ans
                 IFS= read -r -p "   Перебрать все стратегии? Может занять несколько минут (y/N): " ans || ans=""
                 case "${ans,,}" in y|yes|д|да) cmd_tune ;; *) echo "   Отменено" ;; esac
                 ;;
-            10) cmd_logs ;;
-            11) _menu_diagnostics ;;
+            11) cmd_logs ;;
+            12) _menu_diagnostics ;;
+            13) cmd_ipset update ;;
+            14) cmd_hosts update ;;
             0) break ;;
             "") ;;
             *) echo "   Некорректный пункт: $c" ;;

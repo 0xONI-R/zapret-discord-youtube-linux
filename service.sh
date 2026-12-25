@@ -10,7 +10,7 @@ set -o pipefail
 
 _LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/src/lib"
 # shellcheck source=/dev/null
-for _f in common.sh config.sh strategy.sh firewall.sh cli.sh tune.sh menu.sh; do
+for _f in common.sh config.sh strategy.sh firewall.sh cli.sh tune.sh ipset.sh menu.sh; do
     # shellcheck disable=SC1090
     source "$_LIB_DIR/$_f"
 done
@@ -35,6 +35,10 @@ zapret-discord-youtube-linux — запуск стратегий Flowseal/zapret
   interface [auto|<iface>]        Интерфейс для перехвата (auto = по маршруту по умолчанию)
   gamefilter status|enable|disable [--mode all|tcp|udp] [--tcp RANGE] [--udp RANGE]
   youtube-ws status|set <mode>    Режим Youtube WS: disabled|ws-fake|ws-disorder|ws-disorder2
+  ipset status                    Состояние IPSet-фильтра (lists/ipset-all.txt)
+  ipset set <loaded|none|any>     Переключить режим IPSet (loaded — список, none — заглушка, any — пусто)
+  ipset update                    Скачать свежий ipset из Flowseal (с бэкапом текущего)
+  hosts status|update             Скачать hosts-список Flowseal в lists/hosts-flowseal.txt
   users-lists                     Создать/проверить пользовательские списки
 
   tune [--strategies "<a b c>"]   Автоподбор стратегии (YouTube + CDN/видео)
@@ -65,6 +69,8 @@ main() {
         interface|iface) cmd_interface "$@" ;;
         gamefilter)    cmd_gamefilter "$@" ;;
         youtube-ws)    cmd_youtube_ws "$@" ;;
+        ipset)         cmd_ipset "$@" ;;
+        hosts)         cmd_hosts "$@" ;;
         users-lists)   ensure_user_lists && log "Пользовательские списки в порядке ($ROOT_DIR/lists)" ;;
         tune)          cmd_tune "$@" ;;
         update)        cmd_update ;;
