@@ -172,6 +172,8 @@ sudo ./service.sh tune --strategies "general (FAKE TLS AUTO),general (ALT2)"
 3. Перехват привязан к интерфейсу: `interface=auto` — это интерфейс маршрута по умолчанию
    на момент старта. При смене (Wi-Fi ↔ Ethernet) хук NetworkManager
    `90-zapret-dyl-iface` вызывает `service.sh iface-check` и сервис перезапускается.
+   Лог хука `/var/log/zapret-discord-youtube-linux.log` ротируется конфигом
+   `/etc/logrotate.d/zapret-discord-youtube-linux` (ставится и удаляется вместе с сервисом).
 4. `utils/game_filter.enabled` и `utils/youtube_ws.enabled` — те же файлы-переключатели,
    что и в Windows-версии, формат совместим.
 

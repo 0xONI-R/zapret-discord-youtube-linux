@@ -1,0 +1,18 @@
+# Ротация лога хука NetworkManager: /etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface
+# дописывает вывод `service.sh iface-check` через >>. Хук запускается от root и держит
+# файл открытым только на время вызова, поэтому copytruncate — logrotate не
+# переименовывает файл под открытым дескриптором.
+# su root root: в Debian/Ubuntu /var/log принадлежит root:syslog с правами 775,
+# без явного su logrotate отказывается ротировать файлы в этом каталоге
+# ("parent directory has insecure permissions").
+/var/log/zapret-discord-youtube-linux.log {
+    su root root
+    weekly
+    rotate 4
+    maxsize 5M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

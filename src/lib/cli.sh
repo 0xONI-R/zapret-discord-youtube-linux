@@ -168,6 +168,17 @@ cmd_install() {
         fi
     fi
 
+    # ротация лога хука NetworkManager (/var/log/zapret-discord-youtube-linux.log)
+    if [ -d /etc/logrotate.d ]; then
+        if cp "$ROOT_DIR/packaging/$UNIT_NAME.logrotate" "/etc/logrotate.d/$UNIT_NAME"; then
+            chmod 644 "/etc/logrotate.d/$UNIT_NAME" || warn "не удалось выставить права на /etc/logrotate.d/$UNIT_NAME"
+        else
+            warn "не удалось установить /etc/logrotate.d/$UNIT_NAME (ротация лога не настроена)"
+        fi
+    else
+        warn "нет /etc/logrotate.d — ротация лога хука не настроена"
+    fi
+
     log "Установлено: $UNIT_FILE"
     if [ "${1:-}" != "--no-start" ]; then
         if ! systemctl restart "$UNIT_NAME"; then
@@ -185,9 +196,10 @@ cmd_uninstall() {
     fi
     rm -f "$UNIT_FILE"
     rm -f /etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface
+    rm -f "/etc/logrotate.d/$UNIT_NAME"
     systemd_available && systemctl daemon-reload
     nft_down
-    log "Сервис, правила nftables и NetworkManager-хук удалены"
+    log "Сервис, правила nftables, NetworkManager-хук и logrotate-конфиг удалены"
 }
 
 cmd_service() {
