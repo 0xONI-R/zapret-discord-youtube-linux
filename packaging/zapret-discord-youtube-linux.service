@@ -6,8 +6,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# WorkingDirectory берёт всё значение строки целиком, кавычки в нём не нужны
+# (systemd 255 считает кавычки частью пути); ExecStart кавычки нужны — без них
+# путь с пробелом режется на команду и аргументы.
 WorkingDirectory=@ROOT@
-ExecStart=@ROOT@/service.sh run
+ExecStart="@ROOT@/service.sh" run
 ExecStopPost=/bin/sh -c 'nft delete table inet zapretdyl 2>/dev/null || true'
 Restart=on-failure
 RestartSec=2

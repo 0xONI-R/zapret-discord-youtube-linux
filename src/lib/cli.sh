@@ -4,6 +4,46 @@
 # ---------------------------------------------------------------------------
 systemd_available() { have systemctl && [ -d /run/systemd/system ]; }
 
+# ---- рендер шаблонов packaging/* (подстановка @ROOT@ с экранированием) ------
+
+# Путь внутри systemd unit: в кавычках systemd понимает C-escape (\\, \"),
+# спецификаторы % и подстановку $VAR — экранируем всё, что ломает разбор.
+systemd_escape_path() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//%/%%}"
+    s="${s//\$/\$\$}"
+    printf '%s' "$s"
+}
+
+# Путь внутри двойных кавычек bash (хук NetworkManager: ROOT="@ROOT@")
+sh_escape_dq() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//\$/\\\$}"
+    s="${s//\`/\\\`}"
+    printf '%s' "$s"
+}
+
+# render_packaging <файл из packaging/> <функция экранирования>
+# Подстановка через разбор строки, а не ${var//pat/repl}: в bash >= 5.2 при
+# включённом patsub_replacement символ & в замене означает совпавший шаблон
+# (ломает пути вида "A & B"), а sed-замена ломается на &, # и \.
+render_packaging() {
+    local tpl="$1" esc_fn="$2" content esc out="" rest
+    [ -r "$ROOT_DIR/packaging/$tpl" ] || return 1
+    content="$(<"$ROOT_DIR/packaging/$tpl")"
+    esc="$("$esc_fn" "$ROOT_DIR")" || return 1
+    rest="$content"
+    while [[ "$rest" == *@ROOT@* ]]; do
+        out+="${rest%%@ROOT@*}$esc"
+        rest="${rest#*@ROOT@}"
+    done
+    printf '%s%s\n' "$out" "$rest"
+}
+
 # Проверяет, что nfqws2 с текущей стратегией принимает параметры (--dry-run)
 # и может прочитать списки. nfqws2 сбрасывает привилегии (UID 2147483647),
 # поэтому каталог установки и родительские каталоги должны быть доступны всем.
@@ -112,7 +152,7 @@ cmd_install() {
     # не ставим сервис в каталог, из которого nfqws2 не сможет читать списки
     nfqws2_dry_run_check || die "проверка nfqws2 --dry-run не пройдена — установка отменена, сервис не создан"
 
-    if ! sed "s#@ROOT@#$ROOT_DIR#g" "$ROOT_DIR/packaging/zapret-discord-youtube-linux.service" >"$UNIT_FILE"; then
+    if ! render_packaging "$UNIT_NAME.service" systemd_escape_path >"$UNIT_FILE"; then
         die "не удалось записать $UNIT_FILE"
     fi
     chmod 644 "$UNIT_FILE" || die "не удалось выставить права на $UNIT_FILE"
@@ -121,7 +161,7 @@ cmd_install() {
 
     # интерфейс-автопереключатель (NetworkManager)
     if [ -d /etc/NetworkManager/dispatcher.d ]; then
-        if sed -e "s#@ROOT@#$ROOT_DIR#g" "$ROOT_DIR/packaging/90-zapret-dyl-iface" >/etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface; then
+        if render_packaging 90-zapret-dyl-iface sh_escape_dq >/etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface; then
             chmod 755 /etc/NetworkManager/dispatcher.d/90-zapret-dyl-iface || warn "не удалось выставить права на хук NetworkManager"
         else
             warn "не удалось установить хук NetworkManager"
