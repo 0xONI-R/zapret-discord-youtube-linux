@@ -166,7 +166,9 @@ sudo ./service.sh tune --strategies "general (FAKE TLS AUTO),general (ALT2)"
      на портах стратегии (TCP/UDP) + FIN/RST → `queue num <qnum> bypass`;
    - `chain pre` (hook prerouting): первые `max_pkt_in` ответных пакетов + SYN/ACK, FIN/RST;
    - `chain predefrag` (hook output, приоритет -401): `notrack` для пакетов с меткой `fwmark`;
-   - `net.netfilter.nf_conntrack_tcp_be_liberal=1` на время работы.
+   - `net.netfilter.nf_conntrack_tcp_be_liberal=1` на время работы: прежнее значение
+     сохраняется в `/run/zapret-dyl.conntrack_be_liberal` и возвращается при остановке/
+     удалении сервиса (`service.sh firewall-down`, вызывается из `ExecStopPost`).
 3. Перехват привязан к интерфейсу: `interface=auto` — это интерфейс маршрута по умолчанию
    на момент старта. При смене (Wi-Fi ↔ Ethernet) хук NetworkManager
    `90-zapret-dyl-iface` вызывает `service.sh iface-check` и сервис перезапускается.

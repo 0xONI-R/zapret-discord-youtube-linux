@@ -11,7 +11,8 @@ Type=simple
 # путь с пробелом режется на команду и аргументы.
 WorkingDirectory=@ROOT@
 ExecStart="@ROOT@/service.sh" run
-ExecStopPost=/bin/sh -c 'nft delete table inet zapretdyl 2>/dev/null || true'
+# при остановке/сбое: снять таблицу nftables и вернуть nf_conntrack_tcp_be_liberal
+ExecStopPost="@ROOT@/service.sh" firewall-down
 Restart=on-failure
 RestartSec=2
 LimitNOFILE=4096

@@ -46,7 +46,7 @@ zapret-discord-youtube-linux — запуск стратегий Flowseal/zapret
   update                          Обновить репозиторий (git pull) и перезапустить
 
   run                             Внутренняя команда для systemd (запуск nfqws2)
-  firewall-down                   Внутренняя: удалить таблицу nftables
+  firewall-down                   Внутренняя: снять таблицу nftables и вернуть conntrack
   iface-check                     Внутренняя: перезапуск при смене интерфейса
 
 Без аргументов (двойной клик по zapret-service.desktop или ./service.sh в терминале)

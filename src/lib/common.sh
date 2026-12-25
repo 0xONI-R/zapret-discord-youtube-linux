@@ -12,6 +12,8 @@ UNIT_NAME="zapret-discord-youtube-linux"
 UNIT_FILE="/etc/systemd/system/${UNIT_NAME}.service"
 NFT_TABLE="inet zapretdyl"
 RUN_IFACE_FILE="/run/zapret-dyl.iface"
+# прежнее значение net.netfilter.nf_conntrack_tcp_be_liberal (для восстановления)
+RUN_CT_FILE="/run/zapret-dyl.conntrack_be_liberal"
 
 log()  { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 warn() { printf '[%s] ВНИМАНИЕ: %s\n' "$(date '+%F %T')" "$*" >&2; }
