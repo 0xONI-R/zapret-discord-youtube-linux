@@ -41,7 +41,8 @@ zapret-discord-youtube-linux — запуск стратегий Flowseal/zapret
   hosts status|update             Скачать hosts-список Flowseal в lists/hosts-flowseal.txt
   users-lists                     Создать/проверить пользовательские списки
 
-  tune [--strategies "<a b c>"]   Автоподбор стратегии (YouTube + CDN/видео)
+  tune [--strategies "<имя>" ...] Автоподбор стратегии (YouTube + CDN/видео);
+                                  имена с пробелами — в кавычках, можно через запятую
   update                          Обновить репозиторий (git pull) и перезапустить
 
   run                             Внутренняя команда для systemd (запуск nfqws2)
