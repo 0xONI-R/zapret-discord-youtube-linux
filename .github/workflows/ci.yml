@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: bash -n + shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n (синтаксис всех shell-скриптов)
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files '*.sh' 'packaging/90-zapret-dyl-iface')
+          for f in "${files[@]}"; do
+            bash -n "$f"
+          done
+          echo "bash -n OK: ${#files[@]} файлов"
+
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y shellcheck
+          fi
+          shellcheck --version
+          mapfile -t files < <(git ls-files '*.sh' 'packaging/90-zapret-dyl-iface')
+          # Baseline ветки: SC2034 (переменные, общие для sourced lib-файлов),
+          # SC2120/SC2119 (необязательный аргумент _tune_get_video_url).
+          # Это предсуществующие предупреждения, не ошибки; новые коды сюда
+          # добавлять не нужно — новые предупреждения должны чиниться в коде.
+          shellcheck -e SC2034,SC2120,SC2119 "${files[@]}"
+
+  dryrun:
+    name: nfqws2 --dry-run (все 24 стратегии)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: nfqws2 --dry-run по всем стратегиям
+        run: |
+          # как в service.sh: без -e/-u, чтобы pipefail не ронял разбор .bat
+          # (в strategy_parse есть grep без совпадений); ошибки проверяем явно
+          set -o pipefail
+          # nfqws2 сбрасывает привилегии (UID 2147483647) — workspace должен
+          # быть доступен на чтение/вход всем пользователям.
+          chmod -R a+rX .
+          # shellcheck source=/dev/null
+          source src/lib/common.sh
+          # shellcheck source=/dev/null
+          source src/lib/config.sh
+          # shellcheck source=/dev/null
+          source src/lib/strategy.sh
+          cfg_load
+          bin="$(nfqws2_bin)"
+          chmod a+rx "$bin"
+          echo "nfqws2: $("$bin" --version | head -n 1)"
+          tmpdir="$(mktemp -d)"
+          total=0
+          failed=0
+          for bat in "$ROOT_DIR"/*.bat; do
+            name="$(basename "$bat")"
+            [ "$name" = "service.bat" ] && continue
+            total=$((total + 1))
+            if ! strategy_parse "$bat"; then
+              echo "FAIL (parse) $name"
+              failed=$((failed + 1))
+              continue
+            fi
+            if (cd "$ROOT_DIR" && "$bin" --qnum="$CFG_QNUM" --fwmark="$CFG_FWMARK" --dry-run "${NFQWS_ARGS[@]}") >"$tmpdir/$total.log" 2>&1; then
+              echo "OK   $name"
+            else
+              echo "FAIL $name"
+              tail -n 10 "$tmpdir/$total.log"
+              failed=$((failed + 1))
+            fi
+          done
+          echo "Итого: стратегий=$total, ошибок=$failed"
+          if [ "$total" -ne 24 ]; then
+            echo "Ожидалось 24 стратегии (без service.bat), найдено $total"
+            exit 1
+          fi
+          [ "$failed" -eq 0 ]
